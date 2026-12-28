@@ -1,34 +1,124 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "SuperSense Sensor hinzufügen",
-        "description": "{count} SuperSense Sensor(en) gefunden. Bitte wählen:",
+        "title": "SuperSense hinzufügen",
+        "description": "Diese Sensoren sind zu hören.",
         "data": {
-          "mac": "MAC-Adresse"
+          "mac": "Sensor"
         }
       },
-      "confirm": {
-        "title": "SuperSense Sensor bestätigen",
-        "description": "SuperSense Sensor ({mac}) wurde automatisch erkannt. Weiter zur Konfiguration?"
+      "manual": {
+        "title": "SuperSense hinzufügen",
+        "description": "Es ist kein neuer SuperSense zu hören. Prüfe, ob er 12 V hat und in Reichweite ist und ob die SuperSense-App geschlossen ist. Du kannst auch die Bluetooth-Adresse eintragen.",
+        "data": {
+          "mac": "Bluetooth-Adresse"
+        }
       },
       "setup": {
-        "title": "Sensor konfigurieren",
-        "description": "Gib einen Namen und die Tankkapazität ein.",
+        "title": "Sensor einrichten",
+        "description": "Sensor: {sensor}",
         "data": {
           "name": "Name",
-          "tank_capacity": "Tankkapazität (Liter)"
+          "tank_capacity": "Tankgröße"
         }
       }
     },
     "error": {
-      "no_devices_found": "Kein SuperSense Sensor in Reichweite gefunden. Stelle sicher dass der Sensor eingeschaltet ist.",
-      "cannot_connect": "Verbindung zum Sensor fehlgeschlagen.",
-      "unknown": "Unbekannter Fehler."
+      "invalid_mac": "Das ist keine Bluetooth-Adresse (Beispiel: AA:BB:CC:DD:EE:FF)."
     },
     "abort": {
-      "already_configured": "Dieser Sensor ist bereits konfiguriert.",
-      "no_devices_found": "Kein SuperSense Sensor gefunden."
+      "already_configured": "Dieser Sensor ist bereits eingerichtet.",
+      "already_in_progress": "Dieser Sensor wird gerade eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SuperSense",
+        "menu_options": {
+          "general": "Tankgröße und Messabstand",
+          "calibrate": "Tank abgleichen",
+          "points": "Rohwerte eintragen",
+          "import_file": "Datei aus der SuperSense-App laden"
+        }
+      },
+      "general": {
+        "title": "Tankgröße und Messabstand",
+        "data": {
+          "tank_capacity": "Tankgröße",
+          "interval": "Abstand der Messungen"
+        }
+      },
+      "calibrate": {
+        "title": "Tank abgleichen",
+        "description": "Bring den Tank auf eine bekannte Menge und gib sie hier an. Danach wird neu gemessen. Das dauert bis zu 75 Sekunden, länger, wenn vorher andere SuperSense abgefragt werden. Die SuperSense-App muss geschlossen sein.",
+        "data": {
+          "litres": "Menge im Tank"
+        }
+      },
+      "points": {
+        "title": "Rohwerte eintragen",
+        "description": "Rohwert je Füllstand. 0 % und 100 % sind nötig, die übrigen können leer bleiben. Speichern ersetzt den bisherigen Abgleich.",
+        "data": {
+          "p0": "0 %",
+          "p20": "20 %",
+          "p40": "40 %",
+          "p60": "60 %",
+          "p80": "80 %",
+          "p100": "100 %"
+        }
+      },
+      "import_file": {
+        "title": "Datei aus der SuperSense-App",
+        "description": "Sichere in der SuperSense-App die Einstellungen als Datei (.cwsettings) und wähle sie hier. Übernommen werden Tankgröße und Rohwerte.",
+        "data": {
+          "file": "Datei"
+        }
+      },
+      "import_sensor": {
+        "title": "Welcher Sensor?",
+        "description": "Die Datei enthält mehrere Sensoren.",
+        "data": {
+          "sensor": "Sensor"
+        }
+      }
+    },
+    "progress": {
+      "measure": "Der Sensor wird abgefragt …"
+    },
+    "abort": {
+      "not_loaded": "Die Integration ist gerade nicht geladen."
+    },
+    "error": {
+      "no_measurement": "Keine Messung. Prüfe die 12-V-Versorgung und ob die SuperSense-App geschlossen ist.",
+      "litres_range": "Die Menge muss zwischen 0 und der Tankgröße liegen.",
+      "does_not_fit": "Die Messung passt nicht zu den anderen Werten: Mehr Wasser muss einen höheren Rohwert ergeben. Nichts wurde geändert.",
+      "points_ends": "Die Werte für 0 % und 100 % fehlen.",
+      "points_raw": "Die Rohwerte müssen von Stufe zu Stufe steigen und zwischen 0 und 9998 liegen.",
+      "file_invalid": "Das ist keine Einstellungsdatei der SuperSense-App.",
+      "file_empty": "In der Datei steht kein Sensor.",
+      "file_unit": "Die Datei rechnet nicht in Litern. Bitte die Werte selbst eintragen.",
+      "file_inverted": "Dieser Sensor zählt umgekehrt. Das wird nicht unterstützt.",
+      "file_capacity": "Die Tankgröße in der Datei ist ungültig.",
+      "file_steps": "Die Datei enthält andere Stufen als 0, 20, 40, 60, 80 und 100 %."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "fill_level_liter": {
+        "name": "Füllstand"
+      },
+      "fill_level_percent": {
+        "name": "Füllstand Prozent"
+      },
+      "fill_level_raw": {
+        "name": "Rohwert"
+      },
+      "last_measurement": {
+        "name": "Letzte Messung"
+      }
     }
   }
 }

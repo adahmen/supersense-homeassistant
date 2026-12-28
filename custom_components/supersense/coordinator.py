@@ -1,253 +1,376 @@
-"""
-SuperSense DataUpdateCoordinator.
+"""Fragt den SuperSense regelmäßig über eine kurze Bluetooth-Verbindung ab.
 
-Verwaltet die BLE-Verbindung, Reconnect-Logik und
-verteilt Sensor-Updates an alle Entitäten.
+Der Sensor nimmt nur einen Teilnehmer an. Deshalb wird nach jeder Messung
+wieder getrennt, damit auch die App oder ein anderes Anzeigegerät an die Reihe
+kommen.
 """
+
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime
-from typing import Callable
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
-from bleak import BleakClient, BleakError
+from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.exc import BleakError
+from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_MAC
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
+from . import calibration
 from .const import (
-    CHAR_NOTIFY_UUID,
-    CHAR_WRITE_UUID,
+    CHAR_COMMAND_UUID,
+    CHAR_LEVEL_UUID,
+    CONF_CALIBRATION,
+    CONF_INTERVAL,
+    CONF_TANK_CAPACITY,
     CONNECT_TIMEOUT,
+    DEFAULT_INTERVAL,
+    DEFAULT_TANK_CAPACITY,
+    DISCONNECT_TIMEOUT,
     DOMAIN,
-    EXPECTED_PAYLOAD_LENGTH,
-    INIT_PACKET,
-    NOTIFY_TIMEOUT,
-    RECONNECT_DELAY,
+    MIN_MAX_AGE,
+    QUERY_TIMEOUT,
+    READ_TIMEOUT,
+    RETRY_GAP,
+    SERVICE_UUID,
+    WAKE_COMMAND,
+    WAKE_DELAY,
 )
-from .protocol import SuperSenseData, decode_payload
+from .protocol import NO_VALUE, decode_payload
 
 _LOGGER = logging.getLogger(__name__)
 
+# Eine Sperre für alle SuperSense: der Adapter baut nur eine Verbindung auf einmal auf.
+QUERY_LOCK: HassKey[asyncio.Lock] = HassKey(f"{DOMAIN}_query_lock")
 
-class SuperSenseCoordinator(DataUpdateCoordinator[SuperSenseData]):
-    """
-    Koordiniert die BLE-Verbindung zum SuperSense Sensor.
+# So kann eine Verbindung scheitern; OSError schließt TimeoutError ein.
+BLE_ERRORS = (BleakError, EOFError, OSError)
 
-    Verwendet HA's Bluetooth-Integration (bleak unter BlueZ)
-    direkt auf dem Raspberry Pi – kein ESP32 erforderlich.
-    """
+ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}")
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        mac: str,
-        name: str,
-    ) -> None:
+
+def redact(value: object) -> str:
+    """Text fürs Log ohne Bluetooth-Adressen."""
+    return ADDRESS.sub("**:**", str(value))
+
+
+type SuperSenseConfigEntry = ConfigEntry[SuperSenseCoordinator]
+
+
+@dataclass(frozen=True)
+class Measurement:
+    """Eine Messung."""
+
+    raw: int
+    time: datetime
+    # True: nach dem Weckbefehl gemeldet. False: nur gelesen, womöglich alt.
+    fresh: bool
+
+
+class SuperSenseCoordinator(DataUpdateCoordinator[Measurement]):
+    """Holt Messwerte und rechnet sie in Füllstände um."""
+
+    config_entry: SuperSenseConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: SuperSenseConfigEntry) -> None:
+        # Im Log nur die letzten vier Zeichen der Adresse.
+        short_id = entry.data[CONF_MAC].replace(":", "")[-4:]
         super().__init__(
             hass,
             _LOGGER,
-            name=f"SuperSense {name}",
+            config_entry=entry,
+            name=f"SuperSense {short_id}",
+            update_interval=timedelta(minutes=DEFAULT_INTERVAL),
         )
-        self.mac = mac
-        self.sensor_name = name
-        self._client: BleakClient | None = None
-        self._connected = False
-        self._last_data: SuperSenseData | None = None
-        self._last_data_time: datetime | None = None
-        self._reconnect_task: asyncio.Task | None = None
-        self._notify_watchdog_task: asyncio.Task | None = None
-        self._listeners: list[Callable] = []
+        self.mac: str = entry.data[CONF_MAC]
+        self._lock = hass.data.setdefault(QUERY_LOCK, asyncio.Lock())
+        self._pending = 0  # laufende und wartende Abfragen dieses Sensors
+        self._last_attempt: datetime | None = None
+        self._last_failed = False
+        self._last_retry: datetime | None = None
+        self.last_notified: datetime | None = None
+        self.apply_options()
 
-    # ------------------------------------------------------------------
-    # Öffentliche API
-    # ------------------------------------------------------------------
+    # Einstellungen ------------------------------------------------------
 
-    async def async_start(self) -> None:
-        """Startet die BLE-Verbindung."""
-        _LOGGER.info("Starte SuperSense Verbindung zu %s", self.mac)
-        await self._connect()
+    @callback
+    def apply_options(self) -> bool:
+        """Übernimmt die Optionen. True, wenn sich der Abstand geändert hat."""
+        options = self.config_entry.options
+        self.capacity: int = options.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
+        stored = options.get(CONF_CALIBRATION)
+        self.points: calibration.Points = (
+            [(at, raw) for at, raw in stored] if stored else calibration.DEFAULT_POINTS
+        )
+        interval = timedelta(minutes=options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        changed = interval != self.update_interval
+        self.update_interval = interval
+        self._max_age = max(MIN_MAX_AGE, 2 * interval + timedelta(minutes=15))
+        return changed
 
-    async def async_stop(self) -> None:
-        """Trennt die BLE-Verbindung sauber."""
-        _LOGGER.info("Stoppe SuperSense Verbindung zu %s", self.mac)
-        self._cancel_tasks()
-        await self._disconnect()
-
-    @property
-    def connected(self) -> bool:
-        """True wenn BLE-Verbindung aktiv ist."""
-        return self._connected
+    # Werte --------------------------------------------------------------
 
     @property
-    def last_data(self) -> SuperSenseData | None:
-        """Zuletzt empfangene Sensordaten."""
-        return self._last_data
+    def percent(self) -> float:
+        """Füllstand in Prozent."""
+        return round(calibration.promille(self.points, self.data.raw) / 10, 1)
 
-    # ------------------------------------------------------------------
-    # Verbindungsmanagement
-    # ------------------------------------------------------------------
+    @property
+    def litres(self) -> float:
+        """Füllstand in Litern."""
+        level = calibration.promille(self.points, self.data.raw)
+        return round(level * self.capacity / 1000, 1)
 
-    async def _connect(self) -> None:
-        """Baut BLE-Verbindung auf und aktiviert Notifications."""
+    # Abfragen -----------------------------------------------------------
+
+    @callback
+    def async_heard(
+        self,
+        info: bluetooth.BluetoothServiceInfoBleak,
+        change: bluetooth.BluetoothChange,
+    ) -> None:
+        """Der Sensor ist zu hören: nach einem Fehlschlag gleich neu versuchen."""
+        if not self._last_failed or self._last_attempt is None or self._pending:
+            return
+        now = dt_util.utcnow()
+        if now - self._last_attempt < RETRY_GAP:
+            return
+        # Höchstens ein zusätzlicher Versuch je Intervall: sonst hielte ein
+        # Sensor, der immer scheitert, seine einzige Verbindung dauernd belegt.
+        if self._last_retry and now - self._last_retry < self.update_interval:
+            return
+        self._last_retry = now
+        self._last_failed = False
+        self.config_entry.async_create_background_task(
+            self.hass, self.async_request_refresh(), f"{self.name} Neuversuch"
+        )
+
+    async def _async_update_data(self) -> Measurement:
         try:
-            _LOGGER.debug("Verbinde mit %s ...", self.mac)
+            return await self._measure()
+        except UpdateFailed as err:
+            # Ein einzelner Fehlschlag macht den letzten Wert nicht ungültig.
+            if self.data and dt_util.utcnow() - self.data.time < self._max_age:
+                _LOGGER.debug("%s: %s; letzter Wert gilt weiter", self.name, err)
+                return self.data
+            raise
 
-            # Prüfen ob Gerät via HA-Bluetooth-Scanner sichtbar ist
-            ble_device = bluetooth.async_ble_device_from_address(
-                self.hass, self.mac, connectable=True
-            )
-            if ble_device is None:
-                _LOGGER.warning(
-                    "SuperSense %s nicht gefunden. Stelle sicher dass der Sensor "
-                    "eingeschaltet und in Reichweite ist.",
-                    self.mac,
-                )
-                self._schedule_reconnect()
-                return
+    async def async_measure(self) -> Measurement:
+        """Misst sofort, für den Abgleich. Löst UpdateFailed aus."""
+        measurement = await self._measure()
+        self.async_set_updated_data(measurement)
+        if not measurement.fresh:
+            raise UpdateFailed("Keine neue Messung vom Sensor")
+        return measurement
 
-            self._client = BleakClient(
-                ble_device,
-                timeout=CONNECT_TIMEOUT,
-                disconnected_callback=self._on_disconnected,
-            )
-
-            await self._client.connect()
-            self._connected = True
-            _LOGGER.info("SuperSense %s verbunden.", self.mac)
-
-            # Initialisierungspaket senden (wie in der App: o9/b.java)
-            await self._client.write_gatt_char(CHAR_WRITE_UUID, INIT_PACKET)
-            _LOGGER.debug("Init-Paket gesendet: %s", INIT_PACKET.hex())
-
-            # Notifications für Messwerte aktivieren
-            await self._client.start_notify(CHAR_NOTIFY_UUID, self._on_notify)
-            _LOGGER.debug("Notifications aktiviert auf %s", CHAR_NOTIFY_UUID)
-
-            # Watchdog starten der bei Datenstillstand neu verbindet
-            self._start_notify_watchdog()
-
-        except BleakError as err:
-            _LOGGER.error("BLE-Verbindungsfehler zu %s: %s", self.mac, err)
-            self._connected = False
-            self._schedule_reconnect()
-        except asyncio.TimeoutError:
-            _LOGGER.error("Timeout beim Verbinden mit %s", self.mac)
-            self._connected = False
-            self._schedule_reconnect()
-
-    async def _disconnect(self) -> None:
-        """Trennt BLE-Verbindung."""
-        if self._client and self._client.is_connected:
-            try:
-                await self._client.stop_notify(CHAR_NOTIFY_UUID)
-                await self._client.disconnect()
-            except BleakError as err:
-                _LOGGER.debug("Fehler beim Trennen: %s", err)
-        self._client = None
-        self._connected = False
-
-    @callback
-    def _on_disconnected(self, client: BleakClient) -> None:
-        """Callback wenn BLE-Verbindung unerwartet getrennt wird."""
-        _LOGGER.warning("SuperSense %s Verbindung getrennt.", self.mac)
-        self._connected = False
-        self._cancel_tasks()
-        self._schedule_reconnect()
-
-    def _schedule_reconnect(self) -> None:
-        """Plant Wiederverbindung nach Wartezeit."""
-        if self._reconnect_task and not self._reconnect_task.done():
-            return
-        self._reconnect_task = self.hass.async_create_task(
-            self._reconnect_after_delay()
+    async def _measure(self) -> Measurement:
+        """Eine Abfrage als Aufgabe des Eintrags, damit Entladen sie abbricht."""
+        self._pending += 1
+        task = self.config_entry.async_create_background_task(
+            self.hass, self._locked_query(), f"{self.name} Abfrage"
         )
-
-    async def _reconnect_after_delay(self) -> None:
-        """Wartet und verbindet neu."""
-        _LOGGER.debug(
-            "Wiederverbindung zu %s in %.0f Sekunden ...",
-            self.mac,
-            RECONNECT_DELAY,
-        )
-        await asyncio.sleep(RECONNECT_DELAY)
-        await self._connect()
-
-    # ------------------------------------------------------------------
-    # Notify-Empfang
-    # ------------------------------------------------------------------
-
-    @callback
-    def _on_notify(self, sender: int, data: bytearray) -> None:
-        """Wird aufgerufen wenn der Sensor neue Messdaten sendet."""
-        _LOGGER.debug(
-            "Notify von %s: %s (%d Bytes)",
-            self.mac,
-            data.hex(),
-            len(data),
-        )
-
-        if len(data) != EXPECTED_PAYLOAD_LENGTH:
-            _LOGGER.warning(
-                "Unerwartete Payload-Länge: %d Bytes (erwartet %d). "
-                "Rohdaten: %s",
-                len(data),
-                EXPECTED_PAYLOAD_LENGTH,
-                data.hex(),
-            )
-            return
-
-        sensor_data = decode_payload(data)
-        if sensor_data is None:
-            return
-
-        self._last_data = sensor_data
-        self._last_data_time = datetime.now()
-
-        # Alle registrierten Sensoren über neue Daten informieren
-        self.async_set_updated_data(sensor_data)
-
-    # ------------------------------------------------------------------
-    # Watchdog
-    # ------------------------------------------------------------------
-
-    def _start_notify_watchdog(self) -> None:
-        """Startet Watchdog-Task der bei Datenstillstand neu verbindet."""
-        if self._notify_watchdog_task and not self._notify_watchdog_task.done():
-            self._notify_watchdog_task.cancel()
-        self._notify_watchdog_task = self.hass.async_create_task(
-            self._notify_watchdog()
-        )
-
-    async def _notify_watchdog(self) -> None:
-        """Prüft periodisch ob Daten empfangen werden."""
-        await asyncio.sleep(NOTIFY_TIMEOUT)
-        if not self._connected:
-            return
-        last = self._last_data_time
-        if last is None or (datetime.now() - last).total_seconds() > NOTIFY_TIMEOUT:
-            _LOGGER.warning(
-                "SuperSense %s sendet seit %.0f Sekunden keine Daten. "
-                "Verbindung wird neu aufgebaut.",
-                self.mac,
-                NOTIFY_TIMEOUT,
-            )
-            await self._disconnect()
-            self._schedule_reconnect()
-
-    # ------------------------------------------------------------------
-    # Internes
-    # ------------------------------------------------------------------
-
-    def _cancel_tasks(self) -> None:
-        """Bricht alle laufenden Tasks ab."""
-        for task in (self._reconnect_task, self._notify_watchdog_task):
-            if task and not task.done():
+        try:
+            await asyncio.wait({task})
+        except asyncio.CancelledError:
+            # Auch beim Schließen des Dialogs; ein zweites cancel() würde das
+            # Trennen unterbrechen.
+            if not task.cancelling():
                 task.cancel()
+            await asyncio.wait({task})
+            if not task.cancelled():
+                task.exception()  # abgeholt, der Abbruch geht vor
+            raise
+        finally:
+            self._pending -= 1
+        if task.cancelled():
+            raise UpdateFailed("Abfrage abgebrochen")
+        return task.result()
 
-    async def _async_update_data(self) -> SuperSenseData:
-        """Wird von DataUpdateCoordinator aufgerufen (hier nicht genutzt, push-basiert)."""
-        if self._last_data is None:
-            raise UpdateFailed("Noch keine Daten vom SuperSense Sensor empfangen.")
-        return self._last_data
+    async def _locked_query(self) -> Measurement:
+        async with self._lock:
+            self._last_attempt = dt_util.utcnow()
+            self._last_failed = True
+            raw, fresh = await self._query()
+            self._last_failed = False
+            now = dt_util.utcnow()
+            if fresh:
+                self.last_notified = now
+            return Measurement(raw, now, fresh)
+
+    async def _query(self) -> tuple[int, bool]:
+        """Verbinden, Wert holen, trennen."""
+        device = bluetooth.async_ble_device_from_address(
+            self.hass, self.mac, connectable=True
+        )
+        if device is None:
+            raise UpdateFailed("Sensor nicht zu hören (12 V an, in Reichweite?)")
+
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        client: BleakClientWithServiceCache | None = None
+        latest: int | None = None  # letzte Meldung nach dem Weckbefehl
+        woken = accepted = False
+        notified = asyncio.Event()
+        disconnected = asyncio.Event()
+        invalid = False
+
+        def accept(data: bytes | bytearray, source: str) -> int | None:
+            nonlocal invalid
+            values = decode_payload(data)
+            _LOGGER.debug("%s: %s %s = %s", self.name, source, data.hex(), values)
+            if values is None:
+                invalid = True
+                return None
+            return values[0]
+
+        def on_notify(_: object, data: bytearray) -> None:
+            nonlocal latest
+            if not woken:
+                accept(data, "gemeldet vor dem Weckbefehl (zählt nicht)")
+                return
+            raw = accept(data, "gemeldet nach dem Weckbefehl")
+            if raw is not None:
+                latest = raw
+                notified.set()
+
+        read: int | None = None
+
+        async def read_stored(client: BleakClientWithServiceCache) -> None:
+            nonlocal read
+            try:
+                async with asyncio.timeout(READ_TIMEOUT):
+                    read = accept(
+                        await client.read_gatt_char(CHAR_LEVEL_UUID), "gelesen"
+                    )
+            except BLE_ERRORS as err:
+                _LOGGER.debug("%s: Lesen: %s", self.name, redact(repr(err)))
+
+        reading: asyncio.Task[None] | None = None
+        try:
+            try:
+                async with asyncio.timeout_at(start + CONNECT_TIMEOUT):
+                    client = await establish_connection(
+                        BleakClientWithServiceCache,
+                        device,
+                        self.name,
+                        disconnected_callback=lambda _: disconnected.set(),
+                        max_attempts=2,
+                    )
+                    self._log_characteristics(client)
+                    command = self._command_channel(client)
+                    await client.start_notify(CHAR_LEVEL_UUID, on_notify)
+            except BLE_ERRORS as err:
+                raise UpdateFailed(
+                    f"Keine Verbindung (App noch verbunden?): {redact(repr(err))}"
+                ) from None
+
+            # Ab hier gilt notfalls der gelesene Wert.
+            try:
+                async with asyncio.timeout_at(start + QUERY_TIMEOUT):
+                    # Das Lesen läuft nebenher: hängt es, geht der Weckbefehl
+                    # trotzdem raus.
+                    reading = asyncio.create_task(read_stored(client))
+                    await asyncio.sleep(WAKE_DELAY)
+                    woken = True
+                    try:
+                        await client.write_gatt_char(
+                            command,
+                            WAKE_COMMAND,
+                            response="write" in command.properties,
+                        )
+                        accepted = True
+                    except BLE_ERRORS as err:
+                        raise UpdateFailed(
+                            f"Weckbefehl nicht angenommen: {redact(repr(err))}"
+                        ) from None
+                    await self._first(notified, disconnected)
+                    if latest is None:
+                        await reading
+            except BLE_ERRORS as err:
+                _LOGGER.debug("%s: keine Meldung: %s", self.name, redact(repr(err)))
+        finally:
+            if reading is not None:
+                reading.cancel()
+            if client is not None:
+                await self._disconnect(client)
+
+        # Ohne angenommenen Befehl gilt auch der gelesene Wert nicht.
+        if not accepted:
+            raise UpdateFailed("Weckbefehl nicht angenommen")
+        raw = read if latest is None else latest
+        if raw is None:
+            raise UpdateFailed(
+                "Ungültige Daten vom Sensor" if invalid else "Keine Daten vom Sensor"
+            )
+        if raw == NO_VALUE:
+            raise UpdateFailed("Der Sensor hat keinen Messwert")
+        return raw, latest is not None
+
+    def _log_characteristics(self, client: BleakClientWithServiceCache) -> None:
+        """Für Fehlerberichte: was der Sensor tatsächlich anbietet."""
+        service = client.services.get_service(SERVICE_UUID)
+        if service is None:
+            _LOGGER.debug("%s: Dienst %s fehlt", self.name, SERVICE_UUID)
+            return
+        for char in service.characteristics:
+            _LOGGER.debug(
+                "%s: Merkmal %s: %s",
+                self.name,
+                char.uuid,
+                ",".join(char.properties),
+            )
+
+    def _command_channel(
+        self, client: BleakClientWithServiceCache
+    ) -> BleakGATTCharacteristic:
+        """Der Befehlskanal, aber nur, wenn das Gerät so gebaut ist wie erwartet.
+
+        Geschrieben wird nur dorthin, nie in den Messwert. Fehlt etwas, wird gar
+        nichts geschrieben.
+        """
+        service = client.services.get_service(SERVICE_UUID)
+        level = command = None
+        if service is not None:
+            level = service.get_characteristic(CHAR_LEVEL_UUID)
+            command = service.get_characteristic(CHAR_COMMAND_UUID)
+        if (
+            level is None
+            or "notify" not in level.properties
+            or command is None
+            or not {"write", "write-without-response"} & set(command.properties)
+        ):
+            _LOGGER.warning(
+                "%s: Die Bluetooth-Merkmale sehen anders aus als erwartet; es wurde "
+                "nichts geschrieben. Bitte mit Debug-Log im Projekt melden",
+                self.name,
+            )
+            raise UpdateFailed("Unerwartete Merkmale; nichts geschrieben")
+        return command
+
+    @staticmethod
+    async def _first(notified: asyncio.Event, disconnected: asyncio.Event) -> None:
+        """Wartet auf eine Meldung oder das Ende der Verbindung."""
+        waits = {
+            asyncio.ensure_future(notified.wait()),
+            asyncio.ensure_future(disconnected.wait()),
+        }
+        try:
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for wait in waits:
+                wait.cancel()
+
+    async def _disconnect(self, client: BleakClientWithServiceCache) -> None:
+        try:
+            async with asyncio.timeout(DISCONNECT_TIMEOUT):
+                await client.disconnect()
+        except BLE_ERRORS as err:
+            _LOGGER.debug("%s: Trennen: %s", self.name, redact(repr(err)))

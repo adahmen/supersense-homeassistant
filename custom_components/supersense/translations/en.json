@@ -1,34 +1,124 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Add SuperSense Sensor",
-        "description": "{count} SuperSense sensor(s) found. Please select:",
+        "title": "Add SuperSense",
+        "description": "These sensors are in range.",
         "data": {
-          "mac": "MAC Address"
+          "mac": "Sensor"
         }
       },
-      "confirm": {
-        "title": "Confirm SuperSense Sensor",
-        "description": "SuperSense sensor ({mac}) was automatically discovered. Continue to configuration?"
+      "manual": {
+        "title": "Add SuperSense",
+        "description": "No new SuperSense is in range. Check that it has 12 V power, is close enough and that the SuperSense app is closed. You can also enter the Bluetooth address.",
+        "data": {
+          "mac": "Bluetooth address"
+        }
       },
       "setup": {
-        "title": "Configure Sensor",
-        "description": "Enter a name and the tank capacity.",
+        "title": "Set up sensor",
+        "description": "Sensor: {sensor}",
         "data": {
           "name": "Name",
-          "tank_capacity": "Tank Capacity (Liters)"
+          "tank_capacity": "Tank size"
         }
       }
     },
     "error": {
-      "no_devices_found": "No SuperSense sensor found in range. Make sure the sensor is powered on.",
-      "cannot_connect": "Failed to connect to sensor.",
-      "unknown": "Unexpected error."
+      "invalid_mac": "This is not a Bluetooth address (example: AA:BB:CC:DD:EE:FF)."
     },
     "abort": {
-      "already_configured": "This sensor is already configured.",
-      "no_devices_found": "No SuperSense sensor found."
+      "already_configured": "This sensor is already set up.",
+      "already_in_progress": "This sensor is already being set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SuperSense",
+        "menu_options": {
+          "general": "Tank size and interval",
+          "calibrate": "Calibrate tank",
+          "points": "Enter raw values",
+          "import_file": "Load file from the SuperSense app"
+        }
+      },
+      "general": {
+        "title": "Tank size and interval",
+        "data": {
+          "tank_capacity": "Tank size",
+          "interval": "Measurement interval"
+        }
+      },
+      "calibrate": {
+        "title": "Calibrate tank",
+        "description": "Fill the tank to a known amount and enter it here. A new measurement follows. It takes up to 75 seconds, longer if other SuperSense sensors are being queried first. The SuperSense app must be closed.",
+        "data": {
+          "litres": "Amount in tank"
+        }
+      },
+      "points": {
+        "title": "Enter raw values",
+        "description": "Raw value per fill level. 0 % and 100 % are required, the others can stay empty. Saving replaces the current calibration.",
+        "data": {
+          "p0": "0 %",
+          "p20": "20 %",
+          "p40": "40 %",
+          "p60": "60 %",
+          "p80": "80 %",
+          "p100": "100 %"
+        }
+      },
+      "import_file": {
+        "title": "File from the SuperSense app",
+        "description": "Save the settings to a file (.cwsettings) in the SuperSense app and select it here. Tank size and raw values are imported.",
+        "data": {
+          "file": "File"
+        }
+      },
+      "import_sensor": {
+        "title": "Which sensor?",
+        "description": "The file contains several sensors.",
+        "data": {
+          "sensor": "Sensor"
+        }
+      }
+    },
+    "progress": {
+      "measure": "Querying the sensor …"
+    },
+    "abort": {
+      "not_loaded": "The integration is not loaded."
+    },
+    "error": {
+      "no_measurement": "No measurement. Check the 12 V supply and that the SuperSense app is closed.",
+      "litres_range": "The amount must be between 0 and the tank size.",
+      "does_not_fit": "The measurement does not fit the other values: more water must give a higher raw value. Nothing was changed.",
+      "points_ends": "The values for 0 % and 100 % are missing.",
+      "points_raw": "Raw values must increase from step to step and be between 0 and 9998.",
+      "file_invalid": "This is not a settings file from the SuperSense app.",
+      "file_empty": "The file contains no sensor.",
+      "file_unit": "The file does not use litres. Please enter the values yourself.",
+      "file_inverted": "This sensor counts in reverse, which is not supported.",
+      "file_capacity": "The tank size in the file is invalid.",
+      "file_steps": "The file contains steps other than 0, 20, 40, 60, 80 and 100 %."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "fill_level_liter": {
+        "name": "Fill level"
+      },
+      "fill_level_percent": {
+        "name": "Fill level percent"
+      },
+      "fill_level_raw": {
+        "name": "Raw value"
+      },
+      "last_measurement": {
+        "name": "Last measurement"
+      }
     }
   }
 }
