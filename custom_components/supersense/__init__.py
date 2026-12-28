@@ -10,7 +10,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY, DOMAIN
+from .const import (
+    CONF_KIND,
+    CONF_TANK_CAPACITY,
+    DEFAULT_TANK_CAPACITY,
+    DOMAIN,
+    KIND_TANK,
+)
 from .coordinator import SuperSenseConfigEntry, SuperSenseCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -124,6 +130,10 @@ async def _async_options_changed(
 ) -> None:
     """Rechnet mit den neuen Einstellungen weiter, ohne neu zu verbinden."""
     coordinator = entry.runtime_data
+    if entry.options.get(CONF_KIND, KIND_TANK) != coordinator.kind:
+        # Andere Art, andere Entitäten.
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+        return
     interval_changed = coordinator.apply_options()
     coordinator.async_update_listeners()
     if interval_changed:

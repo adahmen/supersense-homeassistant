@@ -1,37 +1,40 @@
 # SuperSense für Home Assistant
 
-> **Beta, vom Autor nicht am echten Sensor getestet.** Version 2.0.0b1 wurde nur
-> mit einem vorgespielten Sensor geprüft. Rückmeldungen bitte in
+> **Beta.** Ein Tester hat 2.0.0b1 an echten Sensoren bestätigt; der Autor selbst
+> hat die Integration nicht am echten Sensor getestet. Die Gasflaschen aus
+> 2.0.0b2 sind nur mit einem vorgespielten Sensor geprüft. Rückmeldungen bitte in
 > [Issue #1](https://github.com/adahmen/supersense-homeassistant/issues/1).
 
-Zeigt den Füllstand eines SuperSense-Sensors in Home Assistant an. Die
+Zeigt in Home Assistant den Füllstand eines Tanks oder die Gasmenge einer Flasche
+an, gemessen mit einem SuperSense-Sensor bzw. einer SuperSense-Gaswaage. Die
 Integration fragt den Sensor direkt über Bluetooth ab, ohne Hub, ESP32 oder
 Cloud. Dieses Projekt ist unabhängig vom Hersteller; das Protokoll stammt aus
 einer Analyse der SuperSense-App.
 
-## Stand der Modelle
+## Teststand
 
-| Modell | Stand |
+- **Am echten Sensor (ein Tester, 2.0.0b1, Home Assistant 2026.12.3):** zwei
+  Tanksensoren und zwei Gaswaagen liefern Werte, die Meldungen nach dem
+  Weckbefehl kommen an, der Abgleich funktioniert.
+- **In einem laufenden Home Assistant 2026.12.3 mit vorgespieltem Sensor
+  ausprobiert (2.0.0b2):** Update von 2.0.0b1, Wechsel der Art, Abgleich in zwei
+  Schritten, Neustarts, Einrichtung.
+- **Nicht bestätigt:** die Neuerungen von 2.0.0b2 am echten Sensor, der Update-Weg
+  über HACS bzw. Marketplace, der Umstieg von 1.0 am echten System (der Tester hat
+  neu installiert) und das Laden der Datei aus der App.
+- **Automatische Tests** mit vorgespieltem Sensor: Home Assistant **2026.10.4** und
+  **2024.12.0**.
+
+| Modell | Protokoll |
 |---|---|
-| SuperSense Laser Pro | Protokoll von Dritten an diesem Modell bestätigt ([brewie12/supersense-laser-pro-ha](https://github.com/brewie12/supersense-laser-pro-ha)); **diese Integration** ist daran nicht getestet |
-| Schlauchsensor mit eigenem Bluetooth | nicht getestet |
-| SuperSense Solid | nicht getestet, unklar, ob das Protokoll passt |
-| SuperSense Laser | nicht getestet, unklar, ob das Protokoll passt |
-
-Teststand:
-
-- Automatische Tests: Home Assistant **2026.10.4** und **2024.12.0**.
-- Zusätzlich in einem laufenden Home Assistant **2026.12.3** mit vorgespieltem
-  Sensor ausprobiert: Umstieg von vier Einträgen aus 1.0, Messwerte, Einrichtung
-  und alle Einstellungsdialoge.
-- Weiterhin **nicht am echten Sensor getestet**. Der Update-Weg über HACS bzw.
-  Marketplace ist **nicht ausprobiert**.
+| SuperSense Laser Pro | von Dritten an diesem Modell bestätigt ([brewie12/supersense-laser-pro-ha](https://github.com/brewie12/supersense-laser-pro-ha)) |
+| Schlauchsensor mit eigenem Bluetooth, SuperSense Solid, SuperSense Laser | nicht belegt |
 
 ## Voraussetzungen
 
 - Home Assistant ab 2024.12 mit eingerichteter Bluetooth-Integration
-- SuperSense mit eigenem Bluetooth, mit 12 V versorgt und in Reichweite. Der
-  Rohwert muss mit dem Füllstand steigen.
+- SuperSense bzw. Gaswaage mit eigenem Bluetooth, mit 12 V versorgt und in
+  Reichweite. Der Rohwert muss mit dem Füllstand steigen.
 - **SuperSense-App geschlossen:** Der Sensor nimmt nur einen Teilnehmer an.
 
 ## Installation
@@ -49,34 +52,59 @@ Danach Home Assistant neu starten.
 Von Hand: den Ordner `custom_components/supersense` nach
 `/config/custom_components/` kopieren und neu starten.
 
-## Anleitung für Tester
-
-### Update von 1.0
+## Update
 
 Die eingerichteten Sensoren bleiben erhalten, samt Namen und Verlauf. **Nicht**
-löschen und neu anlegen. Vorher ein Backup machen. Die folgenden Schritte über
-HACS bzw. Marketplace sind nicht ausprobiert.
+löschen und neu anlegen. Vorher ein Backup machen. Das gilt für 1.0 und für
+2.0.0b1. Die Schritte über HACS bzw. Marketplace sind nicht ausprobiert.
 
-**Ab 2026.11:**
-
-1. Home Assistant neu starten.
-2. **Einstellungen → Marketplace** öffnen und SuperSense anklicken. Dabei wird
-   der Stand neu geladen.
-3. Unter **Einstellungen → Updates** das Update für SuperSense installieren. Es
-   trägt statt einer Versionsnummer eine kurze Buchstaben-Zahlen-Folge.
-4. Home Assistant neu starten.
-
-**Bis 2026.10:**
-
-1. **HACS** öffnen und SuperSense anklicken.
-2. Menü mit den drei Punkten → **Redownload** (Erneut herunterladen).
-3. Home Assistant neu starten.
+1. Das Update auf 2.0.0b2 unter **Einstellungen → Updates** installieren. Wird
+   noch keines angeboten: in HACS bzw. im Marketplace (ab 2026.11) SuperSense
+   öffnen, dabei wird der Stand neu geladen.
+2. Home Assistant neu starten.
 
 Kontrolle: Unter **Einstellungen → Geräte & Dienste → SuperSense** steht Version
-2.0.0b1. Spätere Betas kommen nur mit dem Schalter **Pre-release** des
-Repositorys (standardmäßig deaktivierte Entität von HACS bzw. Marketplace).
+2.0.0b2. Alle vorhandenen Einträge sind danach **Tank**.
 
-### Tank abgleichen
+## Tank oder Gasflasche
+
+Beim Einrichten wird nach Name und **Art** gefragt, danach nach der Größe: beim
+**Tank** in Litern (Vorgabe 100), bei der **Gasflasche** die Füllmenge in kg
+(Vorgabe 11).
+
+Die Art lässt sich später unter **Konfigurieren → Art des Sensors** ändern.
+Größe und gespeicherte Stützpunkte bleiben dabei erhalten. Wer eine Gaswaage
+bisher als Tank mit Größe 11 abgeglichen hat, sieht nach dem Wechsel sofort kg.
+
+Nach dem Wechsel zur Gasflasche vor dem Abgleich unter **Konfigurieren →
+Füllmenge und Messabstand** die Füllmenge prüfen, z. B. 11 kg.
+
+**Beim Wechsel ändert sich eine Entität:** „Füllstand“ (L) wird entfernt und
+„Gasmenge“ (kg) angelegt, oder umgekehrt. Dashboards und Automationen, die die
+alte nutzen, müssen umgestellt werden.
+
+## Gasflaschen abgleichen
+
+Ohne eigenen Abgleich zeigt eine Gasflasche weder kg noch Prozent, nur den
+Rohwert.
+
+- **Leer** ist 0 kg, **voll** ist die Füllmenge. Das Gewicht der Flasche steckt
+  schon im Rohwert.
+- **Jede Waage einzeln** abgleichen.
+- Beide Punkte sind nötig. Sie können Wochen auseinanderliegen: **Konfigurieren →
+  Flasche abgleichen**, wenn die leere Flasche auf der Waage steht, und später
+  wieder mit der vollen. Die Menge geht in Schritten von 0,1 kg.
+- Die Tankvorgaben (0 und 2475) zählen bei Gasflaschen nicht. Was bei der Art
+  Gasflasche selbst gesetzt wird, zählt immer.
+- Beobachtung eines Testers, nicht allgemein belegt: Eine leere Flasche zeigt
+  etwa 300 statt 0, und zwei gleiche 11-kg-Flaschen haben verschiedene Vollwerte.
+  Der Rohwert entspricht etwa dem Analogausgang in Millivolt.
+
+Die Datei aus der SuperSense-App wird bei Gasflaschen nur in kg übernommen, bei
+Tanks nur in Litern. **Annahme:** Wie die App kg in der Datei schreibt, ist nicht
+belegt; akzeptiert werden `kg`, `kilogram` und `kilograms`.
+
+## Tank abgleichen
 
 Der Sensor liefert einen Rohwert, keine Liter. In den Einstellungen der
 Integration gibt es drei Wege:
@@ -85,7 +113,7 @@ Integration gibt es drei Wege:
 |---|---|
 | Tank abgleichen | Tank auf eine bekannte Menge bringen und sie angeben; es wird neu gemessen. |
 | Datei aus der SuperSense-App laden | In der App die Einstellungen als `.cwsettings` sichern und hier wählen. |
-| Rohwerte eintragen | Rohwerte für 0, 20, 40, 60, 80 und 100 % von Hand. |
+| Rohwerte eintragen | Rohwerte für 0, 20, 40, 60, 80 und 100 % von Hand. Punkte dazwischen (etwa 50 %) bleiben erhalten, außer man nimmt den Haken heraus. |
 
 Zwischen den Punkten wird gerade gerechnet, außerhalb auf leer bzw. voll
 begrenzt. Für alle Modelle gilt:
@@ -97,14 +125,23 @@ begrenzt. Für alle Modelle gilt:
 - Die Menge steigt nur bei gleichmäßig geformten Tanks linear mit der Höhe. Bei
   anderen braucht es Stützpunkte zwischen leer und voll.
 
+## Debug-Log
+
+**Einstellungen → Geräte & Dienste → SuperSense → „Debug-Protokollierung
+aktivieren“**, eine Weile laufen lassen (mindestens eine Abfrage), dann wieder
+deaktivieren; die Datei wird zum Herunterladen angeboten. Bluetooth-Adressen
+entfernt die Integration aus ihren eigenen Zeilen; vor dem Weitergeben trotzdem
+ansehen.
+
 ## Sensoren
 
 | Sensor | Einheit | |
 |---|---|---|
-| Füllstand | L | |
+| Füllstand | L | nur Tank |
+| Gasmenge | kg | nur Gasflasche |
 | Füllstand Prozent | % | |
 | Letzte Messung | Zeitpunkt | Diagnose |
-| Rohwert | | Diagnose, zunächst deaktiviert |
+| Rohwert | | Diagnose, beim Tank zunächst deaktiviert |
 
 ## Verhalten
 
@@ -124,9 +161,10 @@ begrenzt. Für alle Modelle gilt:
 
 ## Umstieg von 1.0
 
-Die Tankgröße bleibt erhalten. Der Temperatursensor entfällt, weil nicht belegt
-ist, dass der Sensor eine Temperatur liefert. „Füllstand Rohwert“ hieß fälschlich
-Milliliter und hat jetzt keine Einheit. Bitte den Tank abgleichen.
+Die Einträge werden Tanks, die Tankgröße bleibt erhalten. Der Temperatursensor
+entfällt, weil nicht belegt ist, dass der Sensor eine Temperatur liefert.
+„Füllstand Rohwert“ hieß fälschlich Milliliter und hat jetzt keine Einheit. Bitte
+den Tank abgleichen.
 
 ## Protokoll
 

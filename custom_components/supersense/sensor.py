@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from homeassistant.components.sensor import (
@@ -12,13 +12,19 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfVolume
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfMass,
+    UnitOfVolume,
+)
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, KIND_GAS, KIND_TANK
 from .coordinator import SuperSenseConfigEntry, SuperSenseCoordinator
 
 PARALLEL_UPDATES = 0
@@ -29,6 +35,8 @@ class SuperSenseSensorDescription(SensorEntityDescription):
     """Beschreibung mit der Funktion, die den Wert liefert."""
 
     value_fn: Callable[[SuperSenseCoordinator], float | int | datetime | None]
+    # None: bei beiden Arten.
+    kind: str | None = None
 
 
 SENSORS = (
@@ -40,7 +48,19 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
         icon="mdi:water",
-        value_fn=lambda c: c.litres,
+        value_fn=lambda c: c.amount,
+        kind=KIND_TANK,
+    ),
+    SuperSenseSensorDescription(
+        key="gas_kg",
+        translation_key="gas_kg",
+        native_unit_of_measurement=UnitOfMass.KILOGRAMS,
+        device_class=SensorDeviceClass.WEIGHT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        icon="mdi:propane-tank",
+        value_fn=lambda c: c.amount,
+        kind=KIND_GAS,
     ),
     SuperSenseSensorDescription(
         key="fill_level_percent",
@@ -75,10 +95,30 @@ async def async_setup_entry(
     entry: SuperSenseConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Legt die Sensoren an."""
-    async_add_entities(
-        SuperSenseSensor(entry.runtime_data, description) for description in SENSORS
-    )
+    """Legt die Entitäten zur Art an und entfernt die der anderen Art."""
+    coordinator = entry.runtime_data
+    registry = er.async_get(hass)
+    gas = coordinator.kind == KIND_GAS
+    wanted = []
+    for description in SENSORS:
+        unique_id = f"{coordinator.mac}_{description.key}"
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+        if description.kind not in (None, coordinator.kind):
+            if entity_id:
+                registry.async_remove(entity_id)
+            continue
+        if gas and description.key == "fill_level_raw":
+            # Ohne Abgleich ist der Rohwert das Einzige, was es zu sehen gibt.
+            description = replace(description, entity_registry_enabled_default=True)
+            if entity_id and (
+                registry.async_get(entity_id).disabled_by
+                is er.RegistryEntryDisabler.INTEGRATION
+            ):
+                registry.async_update_entity(entity_id, disabled_by=None)
+        elif gas and description.key == "fill_level_percent":
+            description = replace(description, icon="mdi:percent")
+        wanted.append(SuperSenseSensor(coordinator, description))
+    async_add_entities(wanted)
 
 
 class SuperSenseSensor(CoordinatorEntity[SuperSenseCoordinator], SensorEntity):

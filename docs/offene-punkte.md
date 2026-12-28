@@ -1,10 +1,12 @@
-# Offene Punkte nach 2.0.0b1
+# Offene Punkte nach 2.0.0b2
 
-## Bedienung
+## Gasflaschen
 
-- **Rohwerte eintragen** zeigt nur die 20-%-Stufen. Speichern verwirft Stützpunkte
-  dazwischen (etwa 50 %), auch wenn nichts geändert wurde. Vorher warnen oder die
-  Punkte erhalten.
+- Nach nur einem Abgleichpunkt sagt kein Hinweis, dass der zweite noch fehlt; das
+  steht nur im Text des Dialogs.
+- Beim Wechsel der Art sind die Sensoren bis zur nächsten Abfrage (bis etwa 80 s)
+  nicht verfügbar.
+- Die Schreibweise von kg in der Datei der App ist nicht belegt.
 
 ## Datei aus der SuperSense-App
 
@@ -20,8 +22,11 @@
 - Automatische Tests laufen mit 2026.10.4 und 2024.12.0. Mit 2026.12.3 wurde
   stattdessen in einem laufenden Home Assistant mit vorgespieltem Sensor
   ausprobiert (Umstieg von 1.0, Messwerte, Einrichtung, Einstellungsdialoge).
-- Nicht am echten Sensor getestet; der Update-Weg über HACS bzw. Marketplace ist
-  nicht ausprobiert.
+- 2.0.0b2 wurde zusätzlich in einem laufenden Home Assistant 2026.12.3 mit
+  vorgespieltem Sensor ausprobiert (Update von 2.0.0b1, Wechsel der Art, Abgleich
+  in zwei Schritten, Neustarts, Einrichtung). Am echten Sensor sind die
+  Neuerungen nicht bestätigt, der Update-Weg über HACS bzw. Marketplace auch
+  nicht.
 
 ## Lücken in den Tests
 
@@ -37,5 +42,6 @@ der Merkmale, Meldung direkt nach dem Weckbefehl). Nicht bemerkt würden:
 
 ## Umstieg von 1.0
 
+- Am echten System nicht bestätigt.
 - „Füllstand Rohwert“ hatte die Einheit ml. Wer den Sensor aktiviert hatte,
   bekommt vermutlich einen Hinweis zur Langzeitstatistik.

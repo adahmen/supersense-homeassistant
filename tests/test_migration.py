@@ -54,6 +54,8 @@ async def test_four_old_entries(hass, sensor):
     entities, devices = er.async_get(hass), dr.async_get(hass)
     for (entry, device_id, ids), mac in zip(old, (m.upper() for m in OLD)):
         assert entry.version == 2 and entry.options == {"tank_capacity": 80}
+        # Ohne Art bleibt es ein Tank: keine Entität in kg.
+        assert entities.async_get_entity_id("sensor", const.DOMAIN, f"{mac}_gas_kg") is None
         assert entry.unique_id == entry.data["mac"] == mac
         found = er.async_entries_for_config_entry(entities, entry.entry_id)
         # Gleiche entity_id (und damit Verlauf), nur "Letzte Messung" kommt dazu.

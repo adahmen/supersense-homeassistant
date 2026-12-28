@@ -32,11 +32,16 @@ def heard():
 async def finish(hass, result):
     assert result["step_id"] == "setup"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"name": "Wasser", "tank_capacity": 90}
+        result["flow_id"], {"name": "Wasser", "kind": "tank"}
+    )
+    assert result["step_id"] == "size"
+    assert result["data_schema"]({}) == {"tank_capacity": 100}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"tank_capacity": 90}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["options"] == {"tank_capacity": 90}
+    assert result["options"] == {"kind": "tank", "tank_capacity": 90}
     return result["data"]
 
 

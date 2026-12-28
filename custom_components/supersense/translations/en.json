@@ -21,7 +21,20 @@
         "description": "Sensor: {sensor}",
         "data": {
           "name": "Name",
+          "kind": "Type"
+        }
+      },
+      "size": {
+        "title": "Tank size",
+        "data": {
           "tank_capacity": "Tank size"
+        }
+      },
+      "size_gas": {
+        "title": "Gas cylinder",
+        "description": "How much gas fits in, for example 11 kg? This is the fill weight, not the weight of the cylinder.",
+        "data": {
+          "tank_capacity": "Fill weight"
         }
       }
     },
@@ -39,9 +52,13 @@
         "title": "SuperSense",
         "menu_options": {
           "general": "Tank size and interval",
+          "general_gas": "Fill weight and interval",
+          "type": "Sensor type",
           "calibrate": "Calibrate tank",
+          "calibrate_gas": "Calibrate cylinder",
           "points": "Enter raw values",
-          "import_file": "Load file from the SuperSense app"
+          "import_file": "Load file from the SuperSense app",
+          "import_file_gas": "Load file from the SuperSense app"
         }
       },
       "general": {
@@ -83,6 +100,47 @@
         "data": {
           "sensor": "Sensor"
         }
+      },
+      "type": {
+        "title": "Sensor type",
+        "description": "Size and calibration are kept. The entity in litres or kg is replaced. After switching to a gas cylinder, check the fill weight under “Fill weight and interval” before calibrating, e.g. 11 kg.",
+        "data": {
+          "kind": "Type"
+        }
+      },
+      "general_gas": {
+        "title": "Fill weight and interval",
+        "data": {
+          "tank_capacity": "Fill weight",
+          "interval": "Measurement interval"
+        }
+      },
+      "calibrate_gas": {
+        "title": "Calibrate cylinder",
+        "description": "Enter how much gas is in the cylinder on this scale right now: an empty cylinder is 0 kg, a full one holds the fill weight. The weight of the cylinder is already part of the raw value. Calibrate each scale separately. Both empty and full are needed, even weeks apart; until then there are no kg and no percent. A measurement follows, taking up to 75 seconds. The SuperSense app must be closed.",
+        "data": {
+          "litres": "Gas in the cylinder"
+        }
+      },
+      "points_between": {
+        "title": "Enter raw values",
+        "description": "Raw value per fill level. 0 % and 100 % are required, the others can stay empty. Saving replaces the current calibration. There are also points in between: {points}.",
+        "data": {
+          "p0": "0 %",
+          "p20": "20 %",
+          "p40": "40 %",
+          "p60": "60 %",
+          "p80": "80 %",
+          "p100": "100 %",
+          "keep": "Keep the points in between"
+        }
+      },
+      "import_file_gas": {
+        "title": "File from the SuperSense app",
+        "description": "Save the settings to a file (.cwsettings) in the SuperSense app and select it here. Fill weight and raw values are imported; the file has to use kg.",
+        "data": {
+          "file": "File"
+        }
       }
     },
     "progress": {
@@ -99,10 +157,15 @@
       "points_raw": "Raw values must increase from step to step and be between 0 and 9998.",
       "file_invalid": "This is not a settings file from the SuperSense app.",
       "file_empty": "The file contains no sensor.",
-      "file_unit": "The file does not use litres. Please enter the values yourself.",
+      "file_unit": "The file does not use litres. If this is a gas cylinder, change the sensor type first.",
       "file_inverted": "This sensor counts in reverse, which is not supported.",
-      "file_capacity": "The tank size in the file is invalid.",
-      "file_steps": "The file contains steps other than 0, 20, 40, 60, 80 and 100 %."
+      "file_capacity": "The size in the file is invalid.",
+      "file_steps": "The file contains steps other than 0, 20, 40, 60, 80 and 100 %.",
+      "kg_range": "The amount must be between 0 and the fill weight.",
+      "does_not_fit_gas": "The measurement does not fit the other values: more gas must give a higher raw value. Nothing was changed.",
+      "points_between": "A point in between does not fit the new values. Nothing was changed. Change the values or untick “Keep the points in between”.",
+      "points_too_many": "Together with the points in between there would be more than six points. Nothing was changed. Leave steps empty or untick “Keep the points in between”.",
+      "file_unit_gas": "The file does not use kg. If this is a tank, change the sensor type first. Otherwise enter the values yourself."
     }
   },
   "entity": {
@@ -118,6 +181,17 @@
       },
       "last_measurement": {
         "name": "Last measurement"
+      },
+      "gas_kg": {
+        "name": "Gas amount"
+      }
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "tank": "Tank (L)",
+        "gas": "Gas cylinder (kg)"
       }
     }
   }

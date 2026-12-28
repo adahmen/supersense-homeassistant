@@ -21,7 +21,20 @@
         "description": "Sensor: {sensor}",
         "data": {
           "name": "Name",
+          "kind": "Art"
+        }
+      },
+      "size": {
+        "title": "Tankgröße",
+        "data": {
           "tank_capacity": "Tankgröße"
+        }
+      },
+      "size_gas": {
+        "title": "Gasflasche",
+        "description": "Wie viel Gas passt hinein, zum Beispiel 11 kg? Gemeint ist die Füllmenge, nicht das Gewicht der Flasche.",
+        "data": {
+          "tank_capacity": "Füllmenge"
         }
       }
     },
@@ -39,9 +52,13 @@
         "title": "SuperSense",
         "menu_options": {
           "general": "Tankgröße und Messabstand",
+          "general_gas": "Füllmenge und Messabstand",
+          "type": "Art des Sensors",
           "calibrate": "Tank abgleichen",
+          "calibrate_gas": "Flasche abgleichen",
           "points": "Rohwerte eintragen",
-          "import_file": "Datei aus der SuperSense-App laden"
+          "import_file": "Datei aus der SuperSense-App laden",
+          "import_file_gas": "Datei aus der SuperSense-App laden"
         }
       },
       "general": {
@@ -83,6 +100,47 @@
         "data": {
           "sensor": "Sensor"
         }
+      },
+      "type": {
+        "title": "Art des Sensors",
+        "description": "Größe und Abgleich bleiben erhalten. Die Anzeige in Litern bzw. kg wird dabei ersetzt. Nach dem Wechsel zur Gasflasche vor dem Abgleich unter „Füllmenge und Messabstand“ die Füllmenge prüfen, z. B. 11 kg.",
+        "data": {
+          "kind": "Art"
+        }
+      },
+      "general_gas": {
+        "title": "Füllmenge und Messabstand",
+        "data": {
+          "tank_capacity": "Füllmenge",
+          "interval": "Abstand der Messungen"
+        }
+      },
+      "calibrate_gas": {
+        "title": "Flasche abgleichen",
+        "description": "Gib an, wie viel Gas gerade in der Flasche auf dieser Waage ist: Eine leere Flasche ist 0 kg, eine volle hat die Füllmenge. Das Gewicht der Flasche steckt schon im Rohwert. Gleiche jede Waage einzeln ab. Leer und voll sind beide nötig, auch mit Wochen dazwischen; vorher gibt es weder kg noch Prozent. Danach wird gemessen, das dauert bis zu 75 Sekunden. Die SuperSense-App muss geschlossen sein.",
+        "data": {
+          "litres": "Gas in der Flasche"
+        }
+      },
+      "points_between": {
+        "title": "Rohwerte eintragen",
+        "description": "Rohwert je Füllstand. 0 % und 100 % sind nötig, die übrigen können leer bleiben. Speichern ersetzt den bisherigen Abgleich. Außerdem sind Zwischenpunkte gespeichert: {points}.",
+        "data": {
+          "p0": "0 %",
+          "p20": "20 %",
+          "p40": "40 %",
+          "p60": "60 %",
+          "p80": "80 %",
+          "p100": "100 %",
+          "keep": "Zwischenpunkte behalten"
+        }
+      },
+      "import_file_gas": {
+        "title": "Datei aus der SuperSense-App",
+        "description": "Sichere in der SuperSense-App die Einstellungen als Datei (.cwsettings) und wähle sie hier. Übernommen werden Füllmenge und Rohwerte; die Datei muss in kg rechnen.",
+        "data": {
+          "file": "Datei"
+        }
       }
     },
     "progress": {
@@ -99,10 +157,15 @@
       "points_raw": "Die Rohwerte müssen von Stufe zu Stufe steigen und zwischen 0 und 9998 liegen.",
       "file_invalid": "Das ist keine Einstellungsdatei der SuperSense-App.",
       "file_empty": "In der Datei steht kein Sensor.",
-      "file_unit": "Die Datei rechnet nicht in Litern. Bitte die Werte selbst eintragen.",
+      "file_unit": "Die Datei rechnet nicht in Litern. Ist es eine Gasflasche, ändere zuerst die Art des Sensors.",
       "file_inverted": "Dieser Sensor zählt umgekehrt. Das wird nicht unterstützt.",
-      "file_capacity": "Die Tankgröße in der Datei ist ungültig.",
-      "file_steps": "Die Datei enthält andere Stufen als 0, 20, 40, 60, 80 und 100 %."
+      "file_capacity": "Die Größe in der Datei ist ungültig.",
+      "file_steps": "Die Datei enthält andere Stufen als 0, 20, 40, 60, 80 und 100 %.",
+      "kg_range": "Die Menge muss zwischen 0 und der Füllmenge liegen.",
+      "does_not_fit_gas": "Die Messung passt nicht zu den anderen Werten: Mehr Gas muss einen höheren Rohwert ergeben. Nichts wurde geändert.",
+      "points_between": "Ein Zwischenpunkt passt nicht zu den neuen Werten. Nichts wurde geändert. Ändere die Werte oder nimm den Haken bei „Zwischenpunkte behalten“ heraus.",
+      "points_too_many": "Zusammen mit den Zwischenpunkten wären es mehr als sechs Punkte. Nichts wurde geändert. Lass Stufen leer oder nimm den Haken bei „Zwischenpunkte behalten“ heraus.",
+      "file_unit_gas": "Die Datei rechnet nicht in kg. Ist es ein Tank, ändere zuerst die Art des Sensors. Sonst trage die Werte selbst ein."
     }
   },
   "entity": {
@@ -118,6 +181,17 @@
       },
       "last_measurement": {
         "name": "Letzte Messung"
+      },
+      "gas_kg": {
+        "name": "Gasmenge"
+      }
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "tank": "Tank (L)",
+        "gas": "Gasflasche (kg)"
       }
     }
   }

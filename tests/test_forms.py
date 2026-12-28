@@ -41,8 +41,15 @@ async def test_setup_forms(hass, sensor):
         result = await start()
         assert convert(result, "user") == ["mac"]
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"mac": MAC})
-        assert convert(result, "setup") == ["name", "tank_capacity"]
+        assert convert(result, "setup") == ["name", "kind"]
         hass.config_entries.flow.async_abort(result["flow_id"])
+        for kind, step in (("tank", "size"), ("gas", "size_gas")):
+            result = await start()
+            configure = hass.config_entries.flow.async_configure
+            result = await configure(result["flow_id"], {"mac": MAC})
+            result = await configure(result["flow_id"], {"name": "x", "kind": kind})
+            assert convert(result, step) == ["tank_capacity"]
+            hass.config_entries.flow.async_abort(result["flow_id"])
     with patch(f"{FLOW}.bluetooth.async_discovered_service_info", return_value=[]):
         assert convert(await start(), "manual") == ["mac"]
 
@@ -68,3 +75,21 @@ async def test_option_forms(hass, sensor, entry, tmp_path):
     with patch(f"{FLOW}.process_uploaded_file", upload):
         result = await submit(hass, result, {"file": "0" * 32})
     assert convert(result, "import_sensor") == ["sensor"]
+
+
+async def test_gas_and_point_forms(hass, sensor, entry):
+    assert convert(await options(hass, entry, "type"), "type") == ["kind"]
+    hass.config_entries.async_update_entry(
+        entry, options={"tank_capacity": 100, "calibration": [[0, 0], [500, 1802], [1000, 2475]]}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fields = convert(await options(hass, entry, "points"), "points_between")
+    assert fields[-1] == "keep" and len(fields) == 7
+    hass.config_entries.async_update_entry(entry, options={"kind": "gas", "tank_capacity": 11})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    for step, names in (
+        ("general_gas", ["tank_capacity", "interval"]),
+        ("calibrate_gas", ["litres"]),
+        ("import_file_gas", ["file"]),
+    ):
+        assert convert(await options(hass, entry, step), step) == names

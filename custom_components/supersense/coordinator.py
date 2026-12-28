@@ -10,8 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
@@ -29,13 +31,18 @@ from .const import (
     CHAR_COMMAND_UUID,
     CHAR_LEVEL_UUID,
     CONF_CALIBRATION,
+    CONF_GAS_SET,
     CONF_INTERVAL,
+    CONF_KIND,
     CONF_TANK_CAPACITY,
     CONNECT_TIMEOUT,
+    DEFAULT_GAS_CAPACITY,
     DEFAULT_INTERVAL,
     DEFAULT_TANK_CAPACITY,
     DISCONNECT_TIMEOUT,
     DOMAIN,
+    KIND_GAS,
+    KIND_TANK,
     MIN_MAX_AGE,
     QUERY_TIMEOUT,
     READ_TIMEOUT,
@@ -75,6 +82,19 @@ class Measurement:
     fresh: bool
 
 
+def working_points(options: Mapping[str, Any]) -> calibration.Points:
+    """Die Punkte, mit denen je nach Art gearbeitet wird; auch unvollständig."""
+
+    def points(key: str) -> calibration.Points:
+        return [(at, raw) for at, raw in options.get(key) or ()]
+
+    if options.get(CONF_KIND, KIND_TANK) == KIND_GAS:
+        return calibration.gas_points(points(CONF_CALIBRATION), points(CONF_GAS_SET))
+    return calibration.tank_points(
+        points(CONF_CALIBRATION) or calibration.DEFAULT_POINTS
+    )
+
+
 class SuperSenseCoordinator(DataUpdateCoordinator[Measurement]):
     """Holt Messwerte und rechnet sie in Füllstände um."""
 
@@ -105,11 +125,13 @@ class SuperSenseCoordinator(DataUpdateCoordinator[Measurement]):
     def apply_options(self) -> bool:
         """Übernimmt die Optionen. True, wenn sich der Abstand geändert hat."""
         options = self.config_entry.options
-        self.capacity: int = options.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
-        stored = options.get(CONF_CALIBRATION)
-        self.points: calibration.Points = (
-            [(at, raw) for at, raw in stored] if stored else calibration.DEFAULT_POINTS
+        self.kind: str = options.get(CONF_KIND, KIND_TANK)
+        gas = self.kind == KIND_GAS
+        self.capacity: float = options.get(
+            CONF_TANK_CAPACITY, DEFAULT_GAS_CAPACITY if gas else DEFAULT_TANK_CAPACITY
         )
+        # None: kein brauchbarer Abgleich, also weder Menge noch Prozent.
+        self.points = calibration.complete(working_points(options))
         interval = timedelta(minutes=options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         changed = interval != self.update_interval
         self.update_interval = interval
@@ -119,13 +141,17 @@ class SuperSenseCoordinator(DataUpdateCoordinator[Measurement]):
     # Werte --------------------------------------------------------------
 
     @property
-    def percent(self) -> float:
+    def percent(self) -> float | None:
         """Füllstand in Prozent."""
+        if self.points is None:
+            return None
         return round(calibration.promille(self.points, self.data.raw) / 10, 1)
 
     @property
-    def litres(self) -> float:
-        """Füllstand in Litern."""
+    def amount(self) -> float | None:
+        """Menge im Tank in Litern bzw. Gas in der Flasche in kg."""
+        if self.points is None:
+            return None
         level = calibration.promille(self.points, self.data.raw)
         return round(level * self.capacity / 1000, 1)
 

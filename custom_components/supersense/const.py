@@ -29,9 +29,16 @@ RETRY_GAP = timedelta(seconds=60)
 CONF_TANK_CAPACITY = "tank_capacity"
 CONF_INTERVAL = "interval"
 CONF_CALIBRATION = "calibration"
+CONF_KIND = "kind"
+# Punkte, die der Nutzer bei der Art Gasflasche selbst gesetzt hat.
+CONF_GAS_SET = "gas_set"
 
-DEFAULT_NAME = "SuperSense Wassertank"
+KIND_TANK, KIND_GAS = "tank", "gas"
+
+DEFAULT_NAME = "SuperSense"
 DEFAULT_TANK_CAPACITY = 100  # Liter
 MIN_TANK_CAPACITY, MAX_TANK_CAPACITY = 1, 10000
+DEFAULT_GAS_CAPACITY = 11  # kg Füllmenge
+MIN_GAS_CAPACITY = 0.5
 DEFAULT_INTERVAL = 15  # Minuten
 MIN_INTERVAL, MAX_INTERVAL = 5, 240
