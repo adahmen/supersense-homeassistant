@@ -1,12 +1,26 @@
 # Offene Punkte nach 2.0.0b2
 
+## Für 2.0.0b3
+
+- Import-Dialog für Tank und Gasflasche (de und en): den Weg in der SuperSense-App
+  nennen (Einstellungen → Füllstände → Export) und die DigiCamper-App als weitere
+  Quelle. Den Annahme-Kommentar in `calibration.py` (`evaluate_entry`) entfernen,
+  „kg“ ist belegt.
+- Dialogtexte (de und en) sagen, die App müsse geschlossen sein. Richtig ist: Sie
+  darf nur nicht verbunden sein, während gemessen wird.
+- Import einer Gas-Datei ohne `calibrated_levels`: melden, dass nur die Füllmenge
+  übernommen wurde.
+- Zurückgestellt: Gaswaage aus `tara_weight` und `calibrated_weight` berechnen
+  (Rohwert / 2500 * `calibrated_weight` - `tara_weight`). Die Formel passt zur
+  DigiCamper-App, widerspricht aber dem Abgleich des Testers um rund 2 kg. Erst
+  nach einer Kontrollwägung entscheiden.
+
 ## Gasflaschen
 
 - Nach nur einem Abgleichpunkt sagt kein Hinweis, dass der zweite noch fehlt; das
   steht nur im Text des Dialogs.
 - Beim Wechsel der Art sind die Sensoren bis zur nächsten Abfrage (bis etwa 80 s)
   nicht verfügbar.
-- Die Schreibweise von kg in der Datei der App ist nicht belegt.
 
 ## Datei aus der SuperSense-App
 
@@ -24,9 +38,8 @@
   ausprobiert (Umstieg von 1.0, Messwerte, Einrichtung, Einstellungsdialoge).
 - 2.0.0b2 wurde zusätzlich in einem laufenden Home Assistant 2026.12.3 mit
   vorgespieltem Sensor ausprobiert (Update von 2.0.0b1, Wechsel der Art, Abgleich
-  in zwei Schritten, Neustarts, Einrichtung). Am echten Sensor sind die
-  Neuerungen nicht bestätigt, der Update-Weg über HACS bzw. Marketplace auch
-  nicht.
+  in zwei Schritten, Neustarts, Einrichtung). Was davon am echten Sensor
+  bestätigt ist, steht im README unter „Teststand“.
 
 ## Lücken in den Tests
 

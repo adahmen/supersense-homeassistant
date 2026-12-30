@@ -1,8 +1,8 @@
 # SuperSense für Home Assistant
 
-> **Beta.** Ein Tester hat 2.0.0b1 an echten Sensoren bestätigt; der Autor selbst
-> hat die Integration nicht am echten Sensor getestet. Die Gasflaschen aus
-> 2.0.0b2 sind nur mit einem vorgespielten Sensor geprüft. Rückmeldungen bitte in
+> **Beta.** Ein Tester hat 2.0.0b2 an echten Sensoren geprüft, auch die
+> Gasflaschen; der Autor selbst hat die Integration nicht am echten Sensor
+> getestet. Rückmeldungen bitte in
 > [Issue #1](https://github.com/adahmen/supersense-homeassistant/issues/1).
 
 Zeigt in Home Assistant den Füllstand eines Tanks oder die Gasmenge einer Flasche
@@ -16,26 +16,33 @@ einer Analyse der SuperSense-App.
 - **Am echten Sensor (ein Tester, 2.0.0b1, Home Assistant 2026.12.3):** zwei
   Tanksensoren und zwei Gaswaagen liefern Werte, die Meldungen nach dem
   Weckbefehl kommen an, der Abgleich funktioniert.
+- **Am echten Sensor (ein Tester, 2.0.0b2, Home Assistant 2026.12.3):** Das
+  Update von 2.0.0b1 wird direkt angeboten, Werte und Abgleich aller vier
+  Sensoren bleiben erhalten. Zwei Gaswaagen wurden auf „Gasflasche“ umgestellt,
+  kg erscheinen nach der nächsten Messung, die Liter sind weg. Die Apps konnten
+  sich verbinden, während Home Assistant lief.
 - **In einem laufenden Home Assistant 2026.12.3 mit vorgespieltem Sensor
   ausprobiert (2.0.0b2):** Update von 2.0.0b1, Wechsel der Art, Abgleich in zwei
   Schritten, Neustarts, Einrichtung.
-- **Nicht bestätigt:** die Neuerungen von 2.0.0b2 am echten Sensor, der Update-Weg
-  über HACS bzw. Marketplace, der Umstieg von 1.0 am echten System (der Tester hat
-  neu installiert) und das Laden der Datei aus der App.
+- **Nicht bestätigt:** der Umstieg von 1.0 am echten System (der Tester hat neu
+  installiert) und das Laden der Datei aus der App.
 - **Automatische Tests** mit vorgespieltem Sensor: Home Assistant **2026.10.4** und
   **2024.12.0**.
 
 | Modell | Protokoll |
 |---|---|
 | SuperSense Laser Pro | von Dritten an diesem Modell bestätigt ([brewie12/supersense-laser-pro-ha](https://github.com/brewie12/supersense-laser-pro-ha)) |
-| Schlauchsensor mit eigenem Bluetooth, SuperSense Solid, SuperSense Laser | nicht belegt |
+| SuperSense Solid | von einem Tester bestätigt |
+| SuperSense Pro | liefert bei einem Tester Werte; Modell nur vermutet |
+| Schlauchsensor mit eigenem Bluetooth, SuperSense Laser | nicht belegt |
 
 ## Voraussetzungen
 
 - Home Assistant ab 2024.12 mit eingerichteter Bluetooth-Integration
 - SuperSense bzw. Gaswaage mit eigenem Bluetooth, mit 12 V versorgt und in
   Reichweite. Der Rohwert muss mit dem Füllstand steigen.
-- **SuperSense-App geschlossen:** Der Sensor nimmt nur einen Teilnehmer an.
+- **App nicht verbunden, wenn gemessen wird:** Der Sensor nimmt nur einen
+  Teilnehmer an. Zwischen den Messungen kann sich die App verbinden.
 
 ## Installation
 
@@ -56,7 +63,8 @@ Von Hand: den Ordner `custom_components/supersense` nach
 
 Die eingerichteten Sensoren bleiben erhalten, samt Namen und Verlauf. **Nicht**
 löschen und neu anlegen. Vorher ein Backup machen. Das gilt für 1.0 und für
-2.0.0b1. Die Schritte über HACS bzw. Marketplace sind nicht ausprobiert.
+2.0.0b1. Von 2.0.0b1 aus hat ein Tester das Update direkt angeboten bekommen.
+Der Umstieg von 1.0 ist am echten System nicht ausprobiert.
 
 1. Das Update auf 2.0.0b2 unter **Einstellungen → Updates** installieren. Wird
    noch keines angeboten: in HACS bzw. im Marketplace (ab 2026.11) SuperSense
@@ -74,7 +82,8 @@ Beim Einrichten wird nach Name und **Art** gefragt, danach nach der Größe: bei
 
 Die Art lässt sich später unter **Konfigurieren → Art des Sensors** ändern.
 Größe und gespeicherte Stützpunkte bleiben dabei erhalten. Wer eine Gaswaage
-bisher als Tank mit Größe 11 abgeglichen hat, sieht nach dem Wechsel sofort kg.
+bisher als Tank mit Größe 11 abgeglichen hat, sieht nach dem Wechsel mit der
+nächsten Messung kg.
 
 Nach dem Wechsel zur Gasflasche vor dem Abgleich unter **Konfigurieren →
 Füllmenge und Messabstand** die Füllmenge prüfen, z. B. 11 kg.
@@ -99,10 +108,10 @@ Rohwert.
 - Beobachtung eines Testers, nicht allgemein belegt: Eine leere Flasche zeigt
   etwa 300 statt 0, und zwei gleiche 11-kg-Flaschen haben verschiedene Vollwerte.
   Der Rohwert entspricht etwa dem Analogausgang in Millivolt.
-
-Die Datei aus der SuperSense-App wird bei Gasflaschen nur in kg übernommen, bei
-Tanks nur in Litern. **Annahme:** Wie die App kg in der Datei schreibt, ist nicht
-belegt; akzeptiert werden `kg`, `kilogram` und `kilograms`.
+- **Die kg sind ein Richtwert:** Bei einem Tester schwankte der Rohwert an einem
+  Tag so stark, dass es gut 1 kg ausmacht. Die Werte wichen auch von denen der
+  Apps ab, bei einer Flasche um rund 2 kg; welcher stimmt, ist noch offen. Wenn es
+  auf den Gasvorrat ankommt, nicht allein auf die Anzeige verlassen.
 
 ## Tank abgleichen
 
@@ -112,7 +121,7 @@ Integration gibt es drei Wege:
 | Weg | Vorgehen |
 |---|---|
 | Tank abgleichen | Tank auf eine bekannte Menge bringen und sie angeben; es wird neu gemessen. |
-| Datei aus der SuperSense-App laden | In der App die Einstellungen als `.cwsettings` sichern und hier wählen. |
+| Datei aus der SuperSense-App laden | Die Einstellungen als `.cwsettings` [aus der App exportieren](#datei-cwsettings) und hier wählen. |
 | Rohwerte eintragen | Rohwerte für 0, 20, 40, 60, 80 und 100 % von Hand. Punkte dazwischen (etwa 50 %) bleiben erhalten, außer man nimmt den Haken heraus. |
 
 Zwischen den Punkten wird gerade gerechnet, außerhalb auf leer bzw. voll
@@ -124,6 +133,29 @@ begrenzt. Für alle Modelle gilt:
   grob.
 - Die Menge steigt nur bei gleichmäßig geformten Tanks linear mit der Höhe. Bei
   anderen braucht es Stützpunkte zwischen leer und voll.
+
+Beobachtungen eines Testers:
+
+- Ein Solid meldet höchstens 2500. Ist der Tank dann noch nicht ganz voll, bleibt
+  die Anzeige ab dort stehen.
+- Je nach Einbau misst der Sensor die untersten Liter nicht. Dort hilft auch kein
+  Abgleich.
+- Abgemessen füllen und die Rohwerte in 20-%-Schritten eintragen ergab bei einem
+  Tank mit knapp 100 L zwischen 20 und 80 L etwa 1 L Genauigkeit.
+
+## Datei .cwsettings
+
+- **SuperSense-App:** Einstellungen → Füllstände → Export (so vom Autor in seiner
+  App gefunden).
+- **DigiCamper-App:** Ein Tester hat die Datei von dort. Bei ihm bot die
+  SuperSense-App keinen Export an; das kann also je nach App-Version oder
+  Handysystem abweichen.
+
+Die Datei wird bei Gasflaschen nur in kg übernommen, bei Tanks nur in Litern. Die
+Einheit `kg` ist in einer Datei aus der DigiCamper-App belegt.
+
+Enthält die Datei einer Gaswaage keine Rohwerte, wird nur die Füllmenge
+übernommen. Der Abgleich muss trotzdem gemacht werden.
 
 ## Debug-Log
 
